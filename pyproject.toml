@@ -1,0 +1,23 @@
+[project]
+name = "pdf-watermark"
+version = "0.1.0"
+description = "CLI to add tiled diagonal text watermarks to PDF files"
+requires-python = ">=3.12"
+dependencies = [
+    "pymupdf>=1.27.2.2",
+    "typer[all]>=0.24.1",
+    "typing-extensions>=4.15.0",
+]
+
+[project.scripts]
+pdf-watermark = "watermark:app"
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.uv]
+package = true
+
+[tool.setuptools]
+py-modules = ["watermark"]
