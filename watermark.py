@@ -30,9 +30,11 @@ _WAVE_AMP  = _FONTSIZE * 0.45   # vertical oscillation amplitude (points)
 _WAVE_FREQ = 0.018              # radians per point (horizontal)
 
 
-def _add_tiled_watermark(page: fitz.Page, text: str) -> None:
-    """Paint a dense diagonal grid of wavy coloured text across the page."""
-    rect   = page.rect
+_RENDER_SCALE = 2  # résolution du raster (2x = bon compromis qualité/poids)
+
+
+def _draw_text_rows(page: fitz.Page, text: str) -> None:
+    rect = page.rect
     font = fitz.Font("helv")
     unit_text = f"{text}   "
     unit_w = font.text_length(unit_text, fontsize=_FONTSIZE)
@@ -41,9 +43,7 @@ def _add_tiled_watermark(page: fitz.Page, text: str) -> None:
     center = fitz.Point((rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2)
     rotation = fitz.Matrix(_ANGLE)
 
-    # Extend the drawing area beyond page bounds so rotated text reaches corners.
     margin = math.hypot(rect.width, rect.height) + unit_w + _WAVE_AMP + (_FONTSIZE * 2)
-
     line_span = (math.hypot(rect.width, rect.height) * 2) + (margin * 2)
     repeat_count = max(3, math.ceil(line_span / max(unit_w, 1.0)) + 2)
     repeated_text = unit_text * repeat_count
@@ -52,7 +52,6 @@ def _add_tiled_watermark(page: fitz.Page, text: str) -> None:
     y_base = -margin
     while y_base < rect.height + margin:
         color = _COLORS[ci % len(_COLORS)]
-        # Stagger alternate rows to avoid visible bands between diagonals.
         row_shift = 0.0 if (ci % 2 == 0) else -(unit_w * 0.5)
         wave_y = y_base + math.sin(y_base * _WAVE_FREQ) * (_WAVE_AMP * 0.6)
         origin = fitz.Point(-margin + row_shift, wave_y)
@@ -67,6 +66,24 @@ def _add_tiled_watermark(page: fitz.Page, text: str) -> None:
         )
         ci += 1
         y_base += step_y
+
+
+def _add_tiled_watermark(page: fitz.Page, text: str) -> None:
+    """Rasterise le filigrane en image PNG transparente → non sélectionnable."""
+    rect = page.rect
+
+    # On dessine le texte sur une page temporaire vierge.
+    # alpha=True → le fond reste transparent, les pixels du texte gardent leur opacité.
+    tmp = fitz.open()
+    tmp_page = tmp.new_page(width=rect.width, height=rect.height)
+    _draw_text_rows(tmp_page, text)
+    pix = tmp_page.get_pixmap(
+        matrix=fitz.Matrix(_RENDER_SCALE, _RENDER_SCALE),
+        alpha=True,
+    )
+    tmp.close()
+
+    page.insert_image(rect, stream=pix.tobytes("png"), keep_proportion=False)
 
 
 def _watermark_file(in_path: Path, out_path: Path, text: str) -> None:
